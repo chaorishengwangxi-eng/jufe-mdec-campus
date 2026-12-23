@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>江西财经大学现代经济管理学院 · 1:1 实时物理校园漫游</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0d1520; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; color: #eef2f7; }
+  #app { width: 100vw; height: 100vh; position: relative; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Loading / Start Overlay */
+  #overlay {
+    position: fixed; inset: 0; z-index: 30;
+    background: linear-gradient(155deg, rgba(14, 24, 38, 0.88), rgba(22, 38, 56, 0.78));
+    backdrop-filter: blur(12px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    transition: opacity 0.4s ease;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+  .badge { font-size: 12px; letter-spacing: 2px; color: #8ed1ff; text-transform: uppercase; padding: 4px 12px; border: 1px solid rgba(142,209,255,0.35); border-radius: 999px; background: rgba(14, 28, 46, 0.6); }
+  #overlay h1 { font-size: 32px; font-weight: 700; text-align: center; text-shadow: 0 4px 24px rgba(0,0,0,0.45); }
+  #overlay p.sub { font-size: 14px; color: #b8c9dc; max-width: 560px; text-align: center; line-height: 1.65; }
+  #loading-wrap { width: 320px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  #loading-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #d64541, #f3a683); transition: width 0.2s ease; }
+  #loading-text { font-size: 13px; color: #9db4cc; }
+  #start-btn {
+    padding: 13px 34px; font-size: 16px; font-weight: 600; color: #fff;
+    background: linear-gradient(135deg, #b83227, #d64541);
+    border: none; border-radius: 12px; cursor: pointer;
+    box-shadow: 0 8px 28px rgba(184,50,39,0.45);
+    display: none; transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #start-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(214,69,65,0.6); }
+  .keys-grid {
+    display: grid; grid-template-columns: repeat(4, auto); gap: 8px 18px;
+    font-size: 12px; color: #c7d6e6; background: rgba(0,0,0,0.28);
+    padding: 12px 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);
+  }
+  .keys-grid b { color: #ffd180; font-family: monospace; font-size: 13px; }
+
+  /* HUD */
+  .hud { position: fixed; z-index: 10; pointer-events: none; }
+  #hud-top-left {
+    top: 14px; left: 14px;
+    background: rgba(12, 20, 32, 0.62); backdrop-filter: blur(8px);
+    padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12);
+    line-height: 1.5; font-size: 12px; pointer-events: auto;
+  }
+  #hud-top-left .title { font-size: 14px; font-weight: 700; color: #fff; }
+  #hud-top-left .loc { color: #ffd180; font-weight: 600; }
+  #hud-top-left .meta { color: #a7bcd2; font-family: monospace; font-size: 11px; }
+
+  #hud-time {
+    top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(12, 20, 32, 0.64); backdrop-filter: blur(8px);
+    padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14);
+    display: flex; align-items: center; gap: 10px; pointer-events: auto; font-size: 12px;
+  }
+  #time-slider { width: 150px; accent-color: #f3a683; cursor: pointer; }
+  #time-label { font-family: monospace; font-weight: 700; color: #ffd180; min-width: 44px; }
+  .pill-btn {
+    padding: 3px 9px; font-size: 11px; color: #dce7f5; background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; cursor: pointer;
+  }
+  .pill-btn.active { background: rgba(214,69,65,0.85); border-color: rgba(255,180,170,0.6); color: #fff; }
+
+  #minimap-wrap {
+    top: 14px; right: 14px;
+    background: rgba(12, 20, 32, 0.68); backdrop-filter: blur(8px);
+    padding: 6px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14);
+  }
+  #minimap { width: 168px; height: 132px; border-radius: 8px; display: block; }
+
+  #teleport-bar {
+    bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-wrap: nowrap; gap: 6px;
+    background: rgba(12, 20, 32, 0.68); backdrop-filter: blur(8px);
+    padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14);
+    pointer-events: auto;
+  }
+  .tp-btn {
+    padding: 6px 11px; font-size: 12px; color: #e2ecf7; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease; white-space: nowrap;
+  }
+  .tp-btn:hover { background: rgba(214,69,65,0.75); transform: translateY(-1px); }
+  .tp-btn span { color: #ffd180; font-family: monospace; margin-right: 4px; font-weight: 700; }
+
+  #crosshair {
+    top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 6px; height: 6px; border-radius: 50%;
+    background: rgba(255,255,255,0.75); box-shadow: 0 0 6px rgba(0,0,0,0.8);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #crosshair.show { opacity: 1; }
+  #hint {
+    bottom: 62px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: #f5f8fc; background: rgba(0,0,0,0.5);
+    padding: 4px 12px; border-radius: 999px; opacity: 0; transition: opacity 0.25s;
+  }
+  #hint.show { opacity: 1; }
+
+  /* Mobile Touch Controls */
+  #mobile-controls { display: none; position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  #mobile-controls.show { display: block; }
+  #joy-zone {
+    position: fixed; left: 18px; bottom: 72px; width: 120px; height: 120px;
+    border-radius: 50%; background: rgba(12, 20, 32, 0.36);
+    border: 2px solid rgba(255,255,255,0.28); pointer-events: auto; touch-action: none;
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
+    margin: -23px 0 0 -23px; border-radius: 50%;
+    background: rgba(255, 209, 128, 0.78); box-shadow: 0 2px 12px rgba(0,0,0,0.45);
+  }
+  #touch-actions {
+    position: fixed; right: 16px; bottom: 76px; display: flex; flex-direction: column; gap: 8px;
+    pointer-events: auto;
+  }
+  .touch-btn {
+    width: 58px; height: 42px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #fff;
+    background: rgba(12, 20, 32, 0.62); border: 1px solid rgba(255,255,255,0.28);
+    backdrop-filter: blur(6px); touch-action: none;
+  }
+  .touch-btn:active { background: rgba(214,69,65,0.85); }
+
+  @media (max-width: 768px) {
+    #overlay h1 { font-size: 22px; padding: 0 16px; }
+    #overlay p.sub { font-size: 12px; padding: 0 18px; }
+    .keys-grid { grid-template-columns: repeat(2, auto); font-size: 11px; }
+    #hud-top-left { top: 8px; left: 8px; padding: 6px 10px; font-size: 11px; max-width: 62vw; }
+    #hud-top-left .title { font-size: 12px; }
+    #minimap-wrap { top: 8px; right: 8px; padding: 4px; }
+    #minimap { width: 108px; height: 84px; }
+    #hud-time { top: auto; bottom: 54px; left: 50%; padding: 4px 10px; font-size: 11px; gap: 6px; }
+    #time-slider { width: 92px; }
+    #teleport-bar { bottom: 8px; max-width: 96vw; overflow-x: auto; padding: 5px 8px; }
+    .tp-btn { padding: 5px 9px; font-size: 11px; }
+    #joy-zone { bottom: 102px; left: 14px; width: 106px; height: 106px; }
+    #touch-actions { bottom: 102px; right: 14px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./lib/three.module.js",
+    "three/addons/": "./lib/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud-top-left" class="hud">
+  <div class="title">江西财经大学现代经济管理学院</div>
+  <div>当前位置：<span id="loc-name" class="loc">北门 · North Gate</span></div>
+  <div class="meta">模式: <span id="mode-label">步行物理</span> · FPS: <span id="fps-label">--</span> · <span id="coord-label">0, 0</span></div>
+</div>
+
+<div id="hud-time" class="hud">
+  <span>☀️ 时间</span>
+  <input id="time-slider" type="range" min="5" max="22.5" step="0.05" value="12.5" />
+  <span id="time-label">12:30</span>
+  <button id="btn-auto-time" class="pill-btn" title="自动流逝 (T)">流逝</button>
+  <button id="btn-audio" class="pill-btn" title="环境风声鸟鸣 (M)">音效</button>
+</div>
+
+<div id="minimap-wrap" class="hud">
+  <canvas id="minimap" width="168" height="132"></canvas>
+</div>
+
+<div id="crosshair" class="hud"></div>
+<div id="hint" class="hud"></div>
+
+<div id="mobile-controls">
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <div id="touch-actions">
+    <button class="touch-btn" id="m-jump">跳跃</button>
+    <button class="touch-btn" id="m-kick">踢球</button>
+    <button class="touch-btn" id="m-sprint">冲刺</button>
+  </div>
+</div>
+
+<div id="teleport-bar" class="hud">
+  <button class="tp-btn" data-tp="0"><span>1</span>北门</button>
+  <button class="tp-btn" data-tp="1"><span>2</span>至善图书馆</button>
+  <button class="tp-btn" data-tp="2"><span>3</span>月牙湖</button>
+  <button class="tp-btn" data-tp="3"><span>4</span>求知楼</button>
+  <button class="tp-btn" data-tp="4"><span>5</span>体育场</button>
+  <button class="tp-btn" data-tp="5"><span>6</span>宿舍区</button>
+  <button class="tp-btn" id="btn-fly"><span>F</span>飞行模式</button>
+</div>
+
+<div id="overlay">
+  <div class="badge">Blender 5.2 · Three.js Real-Time Physics · 1:1 OSM</div>
+  <h1>江西财经大学现代经济管理学院</h1>
+  <p class="sub">共青校区 1:1 实时物理漫游版 — 含重力跳跃、建筑碰撞、台阶登高、动态正午→黄昏→夜晚物理天空、风吹树冠、月牙湖动态水波、可踢足球与篮球互动。</p>
+  <div id="loading-wrap"><div id="loading-bar"></div></div>
+  <div id="loading-text">正在加载 1:1 校园 3D 场景...</div>
+  <button id="start-btn">点击进入校园（第一人称漫游）</button>
+  <div class="keys-grid">
+    <div><b>WASD</b> 移动</div>
+    <div><b>鼠标</b> 环顾视角</div>
+    <div><b>Shift</b> 冲刺奔跑</div>
+    <div><b>Space</b> 跳跃</div>
+    <div><b>E</b> 踢球 / 投球</div>
+    <div><b>F</b> 飞行 / 步行</div>
+    <div><b>1–6</b> 瞬移地标</div>
+    <div><b>ESC</b> 释放鼠标</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+
+// =========================================================================
+// 1. RENDERER, SCENE, CAMERA
+// =========================================================================
+const container = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xc8dcf0, 0.00072);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 3200);
+camera.rotation.order = 'YXZ';
+
+// =========================================================================
+// 2. PHYSICAL SKY & DYNAMIC SUN (default 12:30 crisp noon!)
+// =========================================================================
+const sky = new Sky();
+sky.scale.setScalar(2600);
+scene.add(sky);
+const skyUniforms = sky.material.uniforms;
+skyUniforms['turbidity'].value = 3.2;
+skyUniforms['rayleigh'].value = 1.45;
+skyUniforms['mieCoefficient'].value = 0.0045;
+skyUniforms['mieDirectionalG'].value = 0.80;
+
+const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.8);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 900;
+const sd = 260;
+sunLight.shadow.camera.left = -sd;
+sunLight.shadow.camera.right = sd;
+sunLight.shadow.camera.top = sd;
+sunLight.shadow.camera.bottom = -sd;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 0.04;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const hemiLight = new THREE.HemisphereLight(0x9ec8f5, 0x4b5c3e, 0.78);
+scene.add(hemiLight);
+
+const ambientLight = new THREE.AmbientLight(0xd9e8fa, 0.22);
+scene.add(ambientLight);
+
+// Soft drifting noon clouds
+const cloudGroup = new THREE.Group();
+const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
+const clouds = [];
+for (let i = 0; i < 22; i++) {
+  const g = new THREE.Group();
+  const puffs = 3 + Math.floor(Math.random() * 3);
+  for (let p = 0; p < puffs; p++) {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(12 + Math.random() * 14, 10, 8),
+      cloudMat
+    );
+    m.scale.set(1.6, 0.42, 1.1);
+    m.position.set((p - puffs * 0.5) * 14, Math.random() * 4, (Math.random() - 0.5) * 10);
+    g.add(m);
+  }
+  g.position.set((Math.random() - 0.5) * 1300, 175 + Math.random() * 55, (Math.random() - 0.5) * 1300);
+  cloudGroup.add(g);
+  clouds.push({ g, speed: 1.8 + Math.random() * 2.8 });
+}
+scene.add(cloudGroup);
+
+// Lamp emissive material handle for dusk/night auto-glow
+const lampMaterials = [];
+const glassMaterials = [];
+const waterMeshes = [];
+const treeMeshes = [];
+
+let timeOfDay = 12.5; // 12:30 crisp noon
+let autoTime = false;
+const sunPos = new THREE.Vector3();
+
+function updateSunAndSky(hour) {
+  const hStr = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`;
+  document.getElementById('time-label').textContent = hStr;
+
+  // Map 06:00..18:00 to sunrise..sunset arc; max elevation ~62° at 12:30
+  const norm = (hour - 6.0) / 12.0; // 0..1 during daytime
+  const phi = THREE.MathUtils.clamp(norm * Math.PI, -0.25, Math.PI + 0.25);
+  const elevDeg = Math.sin(phi) * 62.0;
+  const azimDeg = 180.0 - (norm - 0.5) * 120.0; // sweeps east -> south -> west
+
+  const elevRad = THREE.MathUtils.degToRad(Math.max(elevDeg, -12));
+  const azimRad = THREE.MathUtils.degToRad(azimDeg);
+  sunPos.setFromSphericalCoords(1, Math.PI * 0.5 - elevRad, azimRad);
+
+  skyUniforms['sunPosition'].value.copy(sunPos);
+  sunLight.position.set(player.pos.x + sunPos.x * 380, sunPos.y * 380, player.pos.z + sunPos.z * 380);
+  sunLight.target.position.set(player.pos.x, 0, player.pos.z);
+
+  const dayFactor = THREE.MathUtils.clamp((elevDeg + 4) / 22, 0, 1);
+  const warmFactor = THREE.MathUtils.clamp(1 - Math.abs(elevDeg - 10) / 18, 0, 1);
+
+  sunLight.intensity = dayFactor * (2.6 + (elevDeg > 30 ? 0.35 : 0));
+  sunLight.color.setRGB(1.0, 0.96 - warmFactor * 0.28, 0.90 - warmFactor * 0.52);
+
+  hemiLight.intensity = 0.22 + dayFactor * 0.62;
+  ambientLight.intensity = 0.14 + dayFactor * 0.12;
+  cloudMat.opacity = 0.18 + dayFactor * 0.56;
+
+  // Atmospheric fog color follows time of day
+  const fogNoon = new THREE.Color(0xc8dcf0);
+  const fogDusk = new THREE.Color(0xdc9a72);
+  const fogNight = new THREE.Color(0x0c1424);
+  const fogCol = fogNight.clone().lerp(fogNoon, dayFactor);
+  if (warmFactor > 0.01 && elevDeg > -3) fogCol.lerp(fogDusk, warmFactor * 0.55);
+  scene.fog.color.copy(fogCol);
+
+  // Nighttime streetlamps & subtle warm window glow
+  const nightGlow = THREE.MathUtils.clamp(1 - dayFactor * 1.4, 0, 1);
+  for (const m of lampMaterials) {
+    m.emissive.setHex(0xffd79a);
+    m.emissiveIntensity = nightGlow * 3.8;
+  }
+  for (const m of glassMaterials) {
+    m.emissive.setHex(0xffe0a8);
+    m.emissiveIntensity = nightGlow * 0.32;
+  }
+}
+
+// =========================================================================
+// 3. TELEPORT LANDMARKS (Blender x,y,z -> Three.js x,z,-y)
+// =========================================================================
+const LANDMARKS = [
+  { name: '北门 · North Gate',     pos: [19.0, 1.75, -327.0], yaw: Math.PI, pitch: 0.04 },
+  { name: '至善图书馆广场',         pos: [19.0, 1.75, -118.0], yaw: Math.PI, pitch: 0.08 },
+  { name: '月牙湖畔 · Crescent Lake', pos: [47.0, 1.75, 86.0],  yaw: -0.35,   pitch: 0.05 },
+  { name: '求知楼教学庭院',         pos: [-190.0, 1.75, -165.0], yaw: 1.57,  pitch: 0.05 },
+  { name: '400m 跑道与体育大楼',     pos: [338.0, 1.75, 195.0], yaw: 0.65,    pitch: 0.04 },
+  { name: '尚信 / 尚敏宿舍区',      pos: [248.0, 1.75, -96.0], yaw: 2.35,    pitch: 0.05 },
+];
+
+// =========================================================================
+// 4. PHYSICS STATE & COLLIDERS
+// =========================================================================
+const EYE_HEIGHT = 1.72;
+const PLAYER_RADIUS = 0.45;
+const GRAVITY = -18.5;
+const JUMP_VEL = 7.4;
+
+const player = {
+  pos: new THREE.Vector3(...LANDMARKS[0].pos),
+  vel: new THREE.Vector3(),
+  yaw: LANDMARKS[0].yaw,
+  pitch: LANDMARKS[0].pitch,
+  grounded: true,
+  flyMode: false,
+  bobTimer: 0,
+};
+
+const colliders = [];     // solid AABBs for buildings, walls, monolith
+const waterAABBs = [];    // lake footprints (keeps player on shore unless flying)
+const walkableSlabs = []; // raised podiums (step up!)
+const dynamicBalls = [];  // interactive physics soccer ball & basketballs
+const minimapBoxes = [];  // building rects for minimap
+const minimapWater = [];  // lake rects for minimap
+
+const raycaster = new THREE.Raycaster();
+const downDir = new THREE.Vector3(0, -1, 0);
+
+// Create interactive physics balls (soccer ball on pitch + 2 basketballs on courts!)
+function spawnPhysicsBall(x, y, z, radius, colorHex, stripeHex, kind) {
+  const geo = new THREE.SphereGeometry(radius, 20, 16);
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.05 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  // Subtle equatorial stripe for visible roll spin!
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 0.99, radius * 0.09, 6, 20),
+    new THREE.MeshBasicMaterial({ color: stripeHex })
+  );
+  mesh.add(ring);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  dynamicBalls.push({
+    mesh, pos: mesh.position, vel: new THREE.Vector3(), radius,
+    bounciness: kind === 'soccer' ? 0.62 : 0.78,
+    friction: kind === 'soccer' ? 0.982 : 0.988,
+    kind,
+  });
+}
+
+// Soccer field center in Three.js: (340.8, 0.4, +180.5)
+spawnPhysicsBall(340.8, 1.2, 180.5, 0.24, 0xf7f7f7, 0x1a1a1a, 'soccer');
+spawnPhysicsBall(336.0, 1.2, 174.0, 0.24, 0xffd54f, 0x1f2937, 'soccer');
+// Basketball courts
+spawnPhysicsBall(176.7, 1.2, -76.4, 0.19, 0xd86320, 0x1c1410, 'basketball');
+spawnPhysicsBall(245.2, 1.2, 120.6, 0.19, 0xd86320, 0x1c1410, 'basketball');
+spawnPhysicsBall(80.7,  1.2, -166.6, 0.19, 0xd86320, 0x1c1410, 'basketball');
+
+function showHint(msg, ms = 2200) {
+  const el = document.getElementById('hint');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showHint._t);
+  showHint._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// =========================================================================
+// 5. LOAD REAL 1:1 BLENDER GLB
+// =========================================================================
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('./lib/draco/');
+const loader = new GLTFLoader();
+loader.setDRACOLoader(dracoLoader);
+const barEl = document.getElementById('loading-bar');
+const txtEl = document.getElementById('loading-text');
+
+loader.load(
+  './assets/campus_draco.glb',
+  (gltf) => {
+    const root = gltf.scene;
+    root.updateMatrixWorld(true);
+
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const n = obj.name || '';
+      const isGround = n.includes('Terrain') || n.includes('Campus_Lawn') || n.includes('Road') || n.includes('Plaza') || n.includes('Track') || n.includes('Soccer') || n.includes('Court_') || n.includes('Parking') || n.includes('WaterRim');
+      const isWater = n.startsWith('Water_');
+      const isTree = n.startsWith('Tree_');
+
+      obj.castShadow = !isGround && !isWater;
+      obj.receiveShadow = true;
+
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.name === 'Mat_Lamp_Glass') lampMaterials.push(m);
+        if (m.name === 'Mat_Glass_LowE') {
+          m.envMapIntensity = 1.25;
+          glassMaterials.push(m);
+        }
+        if (isWater) {
+          m.transparent = true;
+          m.opacity = 0.84;
+          m.roughness = 0.06;
+          m.metalness = 0.25;
+        }
+      }
+
+      if (isWater) {
+        waterMeshes.push({ mesh: obj, baseY: obj.position.y, phase: Math.random() * 6 });
+        const box = new THREE.Box3().setFromObject(obj);
+        waterAABBs.push(box);
+        minimapWater.push(box);
+        return;
+      }
+
+      if (isTree) {
+        treeMeshes.push({ mesh: obj, baseRotZ: obj.rotation.z, baseRotX: obj.rotation.x, phase: Math.random() * 6.28 });
+        return;
+      }
+
+      // Auto-build accurate physics AABBs for solid buildings & raised podiums
+      if (n.endsWith('_Podium')) {
+        const box = new THREE.Box3().setFromObject(obj);
+        walkableSlabs.push(obj);
+        if (box.max.y - box.min.y > 0.2 && n.includes('Zhishan_Library')) {
+          minimapBoxes.push({ box, color: '#d66052' });
+        }
+      } else if (
+        n.endsWith('_Mass') || n === 'NorthGate_Monolith' || n === 'Gymnasium_Structure' || n === 'Grandstand_Structure'
+      ) {
+        const box = new THREE.Box3().setFromObject(obj);
+        colliders.push(box);
+        minimapBoxes.push({
+          box,
+          color: n.includes('Library') ? '#e06655' : (n.includes('Dorm') ? '#d8b48a' : (n.includes('Gym') ? '#9db8d4' : '#c6d1dc')),
+        });
+      }
+    });
+
+    scene.add(root);
+    updateSunAndSky(timeOfDay);
+
+    barEl.style.width = '100%';
+    txtEl.textContent = `加载完成！${colliders.length} 栋建筑碰撞体 · ${treeMeshes.length} 棵风动香樟树`;
+    document.getElementById('start-btn').style.display = 'inline-block';
+  },
+  (xhr) => {
+    if (xhr.total) {
+      const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+      barEl.style.width = pct + '%';
+      txtEl.textContent = `正在加载 1:1 校园 3D 场景... ${pct}% (${(xhr.loaded/1048576).toFixed(1)} MB)`;
+    }
+  },
+  (err) => {
+    txtEl.textContent = '加载失败: ' + err.message;
+    console.error(err);
+  }
+);
+
+// =========================================================================
+// 6. CONTROLS, POINTER LOCK & PROCEDURAL AMBIENT SOUND
+// =========================================================================
+const keys = new Set();
+let pointerLocked = false;
+const overlay = document.getElementById('overlay');
+const crosshair = document.getElementById('crosshair');
+
+const isTouch = ('ontouchstart' in window) || window.matchMedia('(pointer: coarse)').matches;
+let joyX = 0, joyY = 0, mobileSprint = false, lookTouchId = null, lastTouchX = 0, lastTouchY = 0;
+
+function enterPlay() {
+  overlay.classList.add('hidden');
+  if (isTouch) {
+    document.getElementById('mobile-controls').classList.add('show');
+    showHint('左下摇杆移动 · 右侧拖动环顾视角');
+  } else {
+    renderer.domElement.requestPointerLock?.();
+  }
+}
+
+document.getElementById('start-btn').addEventListener('click', enterPlay);
+renderer.domElement.addEventListener('click', () => {
+  if (!isTouch && overlay.classList.contains('hidden') && !pointerLocked) {
+    renderer.domElement.requestPointerLock?.();
+  }
+});
+
+// Virtual joystick + right-side drag look for mobile phones
+const joyZone = document.getElementById('joy-zone');
+const joyKnob = document.getElementById('joy-knob');
+let joyTouchId = null, joyCenterX = 0, joyCenterY = 0;
+joyZone.addEventListener('touchstart', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  const rect = joyZone.getBoundingClientRect();
+  joyCenterX = rect.left + rect.width * 0.5;
+  joyCenterY = rect.top + rect.height * 0.5;
+}, { passive: false });
+joyZone.addEventListener('touchmove', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      const dx = t.clientX - joyCenterX;
+      const dy = t.clientY - joyCenterY;
+      const maxR = 40;
+      const d = Math.hypot(dx, dy) || 1;
+      const clamped = Math.min(d, maxR);
+      joyX = (dx / d) * (clamped / maxR);
+      joyY = (dy / d) * (clamped / maxR);
+      joyKnob.style.transform = `translate(${joyX * maxR}px, ${joyY * maxR}px)`;
+    }
+  }
+}, { passive: false });
+const resetJoy = (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null; joyX = 0; joyY = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+};
+joyZone.addEventListener('touchend', resetJoy);
+joyZone.addEventListener('touchcancel', resetJoy);
+
+renderer.domElement.addEventListener('touchstart', (e) => {
+  if (!overlay.classList.contains('hidden')) return;
+  for (const t of e.changedTouches) {
+    if (lookTouchId === null) {
+      lookTouchId = t.identifier;
+      lastTouchX = t.clientX; lastTouchY = t.clientY;
+    }
+  }
+}, { passive: true });
+renderer.domElement.addEventListener('touchmove', (e) => {
+  if (!overlay.classList.contains('hidden')) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) {
+      const dx = t.clientX - lastTouchX;
+      const dy = t.clientY - lastTouchY;
+      lastTouchX = t.clientX; lastTouchY = t.clientY;
+      player.yaw -= dx * 0.0052;
+      player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.0046, -1.42, 1.42);
+    }
+  }
+}, { passive: true });
+const endLook = (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) lookTouchId = null;
+  }
+};
+renderer.domElement.addEventListener('touchend', endLook);
+renderer.domElement.addEventListener('touchcancel', endLook);
+
+document.getElementById('m-jump').addEventListener('touchstart', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  if (player.grounded && !player.flyMode) { player.vel.y = JUMP_VEL; player.grounded = false; }
+  else if (player.flyMode) { player.pos.y += 4.5; }
+}, { passive: false });
+document.getElementById('m-kick').addEventListener('touchstart', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  kickNearestBall();
+}, { passive: false });
+document.getElementById('m-sprint').addEventListener('touchstart', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  mobileSprint = !mobileSprint;
+  e.target.style.background = mobileSprint ? 'rgba(214,69,65,0.88)' : 'rgba(12,20,32,0.62)';
+}, { passive: false });
+
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = (document.pointerLockElement === renderer.domElement);
+  crosshair.classList.toggle('show', pointerLocked);
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!pointerLocked) return;
+  const sens = 0.0021;
+  player.yaw -= e.movementX * sens;
+  player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * sens, -1.42, 1.42);
+});
+
+window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'KeyF') toggleFly();
+  if (e.code === 'KeyT') toggleAutoTime();
+  if (e.code === 'KeyM') toggleAudio();
+  if (e.code === 'KeyE') kickNearestBall();
+  if (e.code === 'KeyR') teleport(0);
+  if (e.code.startsWith('Digit')) {
+    const idx = parseInt(e.code.slice(5), 10) - 1;
+    if (idx >= 0 && idx < LANDMARKS.length) teleport(idx);
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+function teleport(idx) {
+  const lm = LANDMARKS[idx];
+  player.pos.set(...lm.pos);
+  player.vel.set(0, 0, 0);
+  player.yaw = lm.yaw;
+  player.pitch = lm.pitch;
+  player.flyMode = false;
+  document.getElementById('mode-label').textContent = '步行物理';
+  document.getElementById('btn-fly').classList.remove('active');
+  document.getElementById('loc-name').textContent = lm.name;
+  showHint(`已传送至：${lm.name}`);
+}
+
+document.querySelectorAll('.tp-btn[data-tp]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    teleport(parseInt(btn.dataset.tp, 10));
+  });
+});
+
+function toggleFly() {
+  player.flyMode = !player.flyMode;
+  player.vel.set(0, 0, 0);
+  document.getElementById('mode-label').textContent = player.flyMode ? '自由飞行' : '步行物理';
+  document.getElementById('btn-fly').classList.toggle('active', player.flyMode);
+  showHint(player.flyMode ? '自由飞行模式 (Q/E 上下或 Space/Ctrl)' : '已切换回步行重力物理模式');
+}
+document.getElementById('btn-fly').addEventListener('click', (e) => { e.stopPropagation(); toggleFly(); });
+
+const timeSlider = document.getElementById('time-slider');
+timeSlider.addEventListener('input', () => {
+  timeOfDay = parseFloat(timeSlider.value);
+  updateSunAndSky(timeOfDay);
+});
+function toggleAutoTime() {
+  autoTime = !autoTime;
+  document.getElementById('btn-auto-time').classList.toggle('active', autoTime);
+  showHint(autoTime ? '时间自动流逝已开启' : '时间自动流逝已暂停');
+}
+document.getElementById('btn-auto-time').addEventListener('click', (e) => { e.stopPropagation(); toggleAutoTime(); });
+
+function kickNearestBall() {
+  const fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch * 0.4, player.yaw, 0, 'YXZ')).normalize();
+  let hit = false;
+  for (const b of dynamicBalls) {
+    if (b.pos.distanceTo(player.pos) < 4.5) {
+      b.vel.addScaledVector(fwd, 13.5);
+      b.vel.y = Math.max(b.vel.y, b.kind === 'basketball' ? 6.5 : 4.2);
+      hit = true;
+    }
+  }
+  if (hit) showHint('💥 射门 / 投篮！');
+}
+
+// Gentle procedural breeze audio (Web Audio API, zero external files)
+let audioCtx = null, windGain = null, audioOn = false;
+function toggleAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 3, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < d.length; i++) {
+      const white = Math.random() * 2 - 1;
+      d[i] = (last + 0.02 * white) / 1.02;
+      last = d[i];
+    }
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 320;
+    filter.Q.value = 0.7;
+    windGain = audioCtx.createGain();
+    windGain.gain.value = 0.0;
+    src.connect(filter).connect(windGain).connect(audioCtx.destination);
+    src.start();
+  }
+  audioOn = !audioOn;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  windGain.gain.setTargetAtTime(audioOn ? 0.14 : 0.0, audioCtx.currentTime, 0.25);
+  document.getElementById('btn-audio').classList.toggle('active', audioOn);
+  showHint(audioOn ? '已开启正午微风环境音' : '环境音已静音');
+}
+document.getElementById('btn-audio').addEventListener('click', (e) => { e.stopPropagation(); toggleAudio(); });
+
+// =========================================================================
+// 7. MINIMAP DRAWING
+// =========================================================================
+const mmCanvas = document.getElementById('minimap');
+const mmCtx = mmCanvas.getContext('2d');
+function drawMinimap() {
+  const w = mmCanvas.width, h = mmCanvas.height;
+  mmCtx.fillStyle = '#12221a';
+  mmCtx.fillRect(0, 0, w, h);
+
+  // Map campus world X[-450..460], Z[-360..360] -> minimap
+  const mx = (x) => ((x + 450) / 910) * w;
+  const mz = (z) => ((z + 360) / 720) * h;
+
+  // Water
+  mmCtx.fillStyle = '#2e7d9f';
+  for (const b of minimapWater) {
+    mmCtx.fillRect(mx(b.min.x), mz(b.min.z), Math.max(2, mx(b.max.x) - mx(b.min.x)), Math.max(2, mz(b.max.z) - mz(b.min.z)));
+  }
+  // Buildings
+  for (const item of minimapBoxes) {
+    const b = item.box;
+    mmCtx.fillStyle = item.color;
+    mmCtx.fillRect(mx(b.min.x), mz(b.min.z), Math.max(2, mx(b.max.x) - mx(b.min.x)), Math.max(2, mz(b.max.z) - mz(b.min.z)));
+  }
+  // Player dot & facing cone
+  const px = mx(player.pos.x), pz = mz(player.pos.z);
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+  mmCtx.fillStyle = 'rgba(255,209,128,0.32)';
+  mmCtx.beginPath();
+  mmCtx.moveTo(px, pz);
+  mmCtx.arc(px, pz, 14, Math.atan2(fz, fx) - 0.5, Math.atan2(fz, fx) + 0.5);
+  mmCtx.closePath();
+  mmCtx.fill();
+
+  mmCtx.fillStyle = '#ff5252';
+  mmCtx.beginPath();
+  mmCtx.arc(px, pz, 3.2, 0, Math.PI * 2);
+  mmCtx.fill();
+}
+
+// =========================================================================
+// 8. PHYSICS UPDATE & MAIN LOOP
+// =========================================================================
+function resolveXZCollisions(pos) {
+  for (const box of colliders) {
+    if (pos.y - EYE_HEIGHT > box.max.y - 0.1) continue;
+    const cx = THREE.MathUtils.clamp(pos.x, box.min.x, box.max.x);
+    const cz = THREE.MathUtils.clamp(pos.z, box.min.z, box.max.z);
+    const dx = pos.x - cx, dz = pos.z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < PLAYER_RADIUS * PLAYER_RADIUS) {
+      const d = Math.sqrt(d2) || 0.0001;
+      pos.x = cx + (dx / d) * PLAYER_RADIUS;
+      pos.z = cz + (dz / d) * PLAYER_RADIUS;
+    }
+  }
+  // Keep player out of deep lake water in walk mode
+  for (const box of waterAABBs) {
+    if (pos.x > box.min.x && pos.x < box.max.x && pos.z > box.min.z && pos.z < box.max.z) {
+      const dL = pos.x - box.min.x, dR = box.max.x - pos.x, dT = pos.z - box.min.z, dB = box.max.z - pos.z;
+      const m = Math.min(dL, dR, dT, dB);
+      if (m === dL) pos.x = box.min.x - 0.1;
+      else if (m === dR) pos.x = box.max.x + 0.1;
+      else if (m === dT) pos.z = box.min.z - 0.1;
+      else pos.z = box.max.z + 0.1;
+    }
+  }
+}
+
+function getGroundHeight(x, z, curFeetY) {
+  let g = 0.05;
+  if (walkableSlabs.length) {
+    raycaster.set(new THREE.Vector3(x, curFeetY + 1.8, z), downDir);
+    raycaster.far = 6.0;
+    const hits = raycaster.intersectObjects(walkableSlabs, false);
+    if (hits.length && hits[0].point.y > g) g = hits[0].point.y;
+  }
+  return g;
+}
+
+const clock = new THREE.Clock();
+let elapsed = 0, fpsAcc = 0, fpsFrames = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  // FPS counter
+  fpsAcc += dt; fpsFrames++;
+  if (fpsAcc >= 0.4) {
+    document.getElementById('fps-label').textContent = Math.round(fpsFrames / fpsAcc);
+    fpsAcc = 0; fpsFrames = 0;
+  }
+
+  // Auto time-of-day
+  if (autoTime) {
+    timeOfDay += dt * 0.28;
+    if (timeOfDay > 22.5) timeOfDay = 5.0;
+    timeSlider.value = timeOfDay.toFixed(2);
+    updateSunAndSky(timeOfDay);
+  }
+
+  // Movement input
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  const move = new THREE.Vector3();
+  if (keys.has('KeyW')) move.add(forward);
+  if (keys.has('KeyS')) move.sub(forward);
+  if (keys.has('KeyD')) move.add(right);
+  if (keys.has('KeyA')) move.sub(right);
+  if (Math.abs(joyY) > 0.08) move.addScaledVector(forward, -joyY);
+  if (Math.abs(joyX) > 0.08) move.addScaledVector(right, joyX);
+  if (move.lengthSq() > 1) move.normalize();
+
+  const sprint = mobileSprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
+
+  if (player.flyMode) {
+    const flySpd = sprint ? 68 : 26;
+    player.pos.addScaledVector(move, flySpd * dt);
+    if (keys.has('Space') || keys.has('KeyE')) player.pos.y += flySpd * 0.7 * dt;
+    if (keys.has('ControlLeft') || keys.has('KeyQ')) player.pos.y -= flySpd * 0.7 * dt;
+    player.pos.y = Math.max(1.2, player.pos.y);
+  } else {
+    const spd = sprint ? 11.5 : 5.4;
+    player.vel.x = THREE.MathUtils.lerp(player.vel.x, move.x * spd, 1 - Math.exp(-12 * dt));
+    player.vel.z = THREE.MathUtils.lerp(player.vel.z, move.z * spd, 1 - Math.exp(-12 * dt));
+    player.vel.y += GRAVITY * dt;
+
+    if (keys.has('Space') && player.grounded) {
+      player.vel.y = JUMP_VEL;
+      player.grounded = false;
+    }
+
+    player.pos.addScaledVector(player.vel, dt);
+    resolveXZCollisions(player.pos);
+
+    const groundY = getGroundHeight(player.pos.x, player.pos.z, player.pos.y - EYE_HEIGHT);
+    if (player.pos.y - EYE_HEIGHT <= groundY) {
+      player.pos.y = groundY + EYE_HEIGHT;
+      player.vel.y = 0;
+      player.grounded = true;
+    } else {
+      player.grounded = false;
+    }
+
+    // Subtle realistic head-bob when walking
+    const hSpeed = Math.hypot(player.vel.x, player.vel.z);
+    if (player.grounded && hSpeed > 0.6) {
+      player.bobTimer += dt * (sprint ? 12.5 : 8.2);
+    }
+  }
+
+  // Update interactive physics balls (gravity, bounce, friction, player kick on contact!)
+  for (const b of dynamicBalls) {
+    b.vel.y += GRAVITY * dt;
+    b.pos.addScaledVector(b.vel, dt);
+
+    // Player touch kick
+    const dPlayer = Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z);
+    if (dPlayer < b.radius + 0.65 && Math.abs(b.pos.y - (player.pos.y - EYE_HEIGHT + 0.5)) < 1.2) {
+      const pushX = b.pos.x - player.pos.x, pushZ = b.pos.z - player.pos.z;
+      const len = Math.hypot(pushX, pushZ) || 1;
+      const kickStr = Math.max(4.5, Math.hypot(player.vel.x, player.vel.z) * 1.45);
+      b.vel.x = (pushX / len) * kickStr;
+      b.vel.z = (pushZ / len) * kickStr;
+      b.vel.y = Math.max(b.vel.y, 2.2);
+    }
+
+    // Ground bounce & friction
+    if (b.pos.y - b.radius < 0.05) {
+      b.pos.y = 0.05 + b.radius;
+      if (Math.abs(b.vel.y) > 0.8) b.vel.y = -b.vel.y * b.bounciness;
+      else b.vel.y = 0;
+      b.vel.x *= b.friction;
+      b.vel.z *= b.friction;
+    }
+    // Visual roll spin
+    b.mesh.rotation.x += b.vel.z * dt / b.radius;
+    b.mesh.rotation.z -= b.vel.x * dt / b.radius;
+  }
+
+  // Wind sway on Camphor trees
+  for (let i = 0; i < treeMeshes.length; i++) {
+    const t = treeMeshes[i];
+    const sway = Math.sin(elapsed * 0.95 + t.phase) * 0.014;
+    t.mesh.rotation.z = t.baseRotZ + sway;
+  }
+
+  // Water subtle breathing shimmer
+  for (const w of waterMeshes) {
+    w.mesh.position.y = w.baseY + Math.sin(elapsed * 1.15 + w.phase) * 0.018;
+  }
+
+  // Drifting clouds
+  for (const c of clouds) {
+    c.g.position.x += c.speed * dt;
+    if (c.g.position.x > 700) c.g.position.x = -700;
+  }
+
+  // Camera update
+  const bobOffset = (!player.flyMode && player.grounded)
+    ? Math.sin(player.bobTimer) * Math.min(0.055, Math.hypot(player.vel.x, player.vel.z) * 0.008)
+    : 0;
+  camera.position.set(player.pos.x, player.pos.y + bobOffset, player.pos.z);
+  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+
+  // Keep shadow frustum following player for razor-sharp shadows everywhere!
+  sunLight.position.set(player.pos.x + sunPos.x * 380, sunPos.y * 380, player.pos.z + sunPos.z * 380);
+  sunLight.target.position.set(player.pos.x, 0, player.pos.z);
+
+  // Coordinate & nearest landmark HUD
+  document.getElementById('coord-label').textContent = `${player.pos.x.toFixed(0)}, ${player.pos.z.toFixed(0)}`;
+  let best = LANDMARKS[0], bestD = Infinity;
+  for (const lm of LANDMARKS) {
+    const d = Math.hypot(player.pos.x - lm.pos[0], player.pos.z - lm.pos[2]);
+    if (d < bestD) { bestD = d; best = lm; }
+  }
+  document.getElementById('loc-name').textContent = best.name;
+
+  drawMinimap();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
